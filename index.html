@@ -1,0 +1,1021 @@
+<!DOCTYPE html>
+<html lang="ro">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title> Satelit Live - Sferă 3D</title>
+    <meta name="description" content="Vizualizare 3D interactivă imagini satelit NASA - VIIRS, MODIS">
+
+    <!-- CesiumJS CSS -->
+    <link href="https://cesium.com/downloads/cesiumjs/releases/1.114/Build/Cesium/Widgets/widgets.css" rel="stylesheet">
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#00d2ff">
+    <link rel="apple-touch-icon" href="icon.png">
+
+    <style>
+        :root {
+            --primary-color: #00d2ff;
+            --primary-dark: #0088ff;
+            --glass-bg: rgba(15, 23, 42, 0.65);
+            --glass-border: rgba(255, 255, 255, 0.1);
+            --text-color: #ffffff;
+            --text-muted: #94a3b8;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #000;
+            color: var(--text-color);
+            overflow: hidden;
+        }
+
+        #cesiumContainer {
+            position: absolute;
+            top: 0; bottom: 0; left: 0; right: 0;
+            width: 100vw; height: 100vh;
+            z-index: 1;
+        }
+
+        /* ── Glass Panels ─────────────────────────────────── */
+        .glass-panel {
+            position: absolute;
+            z-index: 1000;
+            background: var(--glass-bg);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid var(--glass-border);
+            border-radius: 12px;
+            padding: 8px 12px;
+            box-shadow: 0 8px 32px 0 rgba(0,0,0,0.45);
+        }
+
+        /* ── Flat & Compact Bottom Toolbar ────────────────── */
+        .bottom-toolbar {
+            bottom: 0;
+            left: 0;
+            right: 0;
+            transform: none;
+            width: 100vw;
+            max-width: 100vw;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            align-items: center;
+            gap: 6px;
+            padding: 3px 10px;
+            border-radius: 0;
+            border-left: none;
+            border-right: none;
+            border-bottom: none;
+        }
+
+        .toolbar-text {
+            font-size: 0.7rem;
+            font-weight: 600;
+            white-space: nowrap;
+            min-width: auto;
+            color: #e2e8f0;
+        }
+
+        .toolbar-group {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .toolbar-divider {
+            width: 1px;
+            height: 14px;
+            background: var(--glass-border);
+            margin: 0 2px;
+        }
+
+        .glass-select {
+            height: 24px;
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            color: white;
+            padding: 0 5px;
+            border-radius: 6px;
+            font-size: 0.7rem;
+            font-weight: 600;
+            outline: none;
+            cursor: pointer;
+            appearance: none;
+            -webkit-appearance: none;
+            transition: background 0.25s;
+        }
+
+        .glass-select:hover { background: rgba(255, 255, 255, 0.16); }
+        .glass-select option { background: #0f172a; color: white; }
+
+        .slim-btn {
+            height: 24px !important;
+            padding: 0 8px !important;
+            font-size: 0.7rem !important;
+            border-radius: 6px !important;
+            background: rgba(255,255,255,0.08);
+            border: 1px solid rgba(255,255,255,0.18);
+            color: white;
+            display: flex; align-items: center; justify-content: center;
+        }
+
+        .glass-slider {
+            width: 50px !important;
+            height: 24px !important;
+            -webkit-appearance: none;
+            background: transparent;
+        }
+        .glass-slider::-webkit-slider-runnable-track { height: 4px; background: rgba(255,255,255,0.2); border-radius: 2px; }
+        .glass-slider::-webkit-slider-thumb { -webkit-appearance: none; height: 12px; width: 12px; background: var(--primary-color); border-radius: 50%; margin-top: -4px; }
+
+        .label-xs { font-size: 0.6rem; color: var(--text-muted); font-weight: 800; text-transform: uppercase; }
+
+        /* ── Cesium overrides ─────────────────────────────── */
+        .cesium-viewer-toolbar,
+        .cesium-viewer-animationContainer,
+        .cesium-viewer-timelineContainer,
+        .cesium-viewer-bottom { display: none !important; }
+
+        @media (max-width: 600px) {
+            .bottom-toolbar { width: 98vw; padding: 4px 8px; }
+            .toolbar-text { width: 100%; text-align: center; margin-bottom: 2px; }
+        }
+        /* ── ISS Tracker ────────────────────────────── */
+        #issPanel {
+            position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
+            background: rgba(15, 23, 42, 0.75); backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 20px;
+            padding: 4px 14px; color: #f1f5f9;
+            display: none; flex-direction: row; align-items: center; gap: 14px; z-index: 1000;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
+        }
+        #issPanel.visible { display: flex; }
+        
+        .iss-hud-row { font-size: 11px; display: flex; gap: 4px; white-space: nowrap; }
+        .iss-hud-val { font-family: monospace; font-weight: bold; color: #38bdf8; }
+
+        /* VR HUD mode styling */
+        .vr-hud-container {
+            display: none;
+            position: absolute;
+            top: 12px;
+            left: 0;
+            width: 100vw;
+            z-index: 1000;
+            pointer-events: none;
+        }
+        .vr-hud-left, .vr-hud-right {
+            position: absolute;
+            top: 0;
+            width: 50vw;
+            display: flex;
+            justify-content: center;
+            pointer-events: auto;
+        }
+        .vr-hud-left { left: 0; }
+        .vr-hud-right { right: 0; }
+
+        .iss-panel-content {
+            background: rgba(15, 23, 42, 0.75); backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 20px;
+            padding: 4px 14px; color: #f1f5f9;
+            display: flex; flex-direction: row; align-items: center; gap: 14px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
+        }
+
+    </style>
+</head>
+
+<body>
+    <div id="cesiumContainer"></div>
+
+    <!-- Cupola 3D Container -->
+    <div id="cupola3DContainer" style="display:none; position:absolute; top:0; left:0; width:100vw; height:100vh; z-index:900; pointer-events:auto; overflow:hidden;"></div>
+    <div id="cupolaVignette" style="display:none; position:absolute; top:0; left:0; width:100vw; height:100vh; pointer-events:none; z-index:901; box-shadow: inset 0 0 100px rgba(0,0,0,0.8);"></div>
+
+    <!-- ISS Info Panel -->
+    <div id="issPanel">
+        <span style="font-weight: 800; font-size: 11px; letter-spacing: 0.5px; color: #38bdf8; display: flex; align-items: center; gap: 4px; white-space: nowrap;">🛰 ISS TRACKING</span>
+        <div class="toolbar-divider" style="height: 12px; background: rgba(255,255,255,0.2); width: 1px; margin: 0 4px;"></div>
+        <div class="iss-hud-row"><span style="color:#94a3b8;">ALT:</span><span class="iss-hud-val" id="hudAlt">--</span></div>
+        <div class="toolbar-divider" style="height: 12px; background: rgba(255,255,255,0.2); width: 1px; margin: 0 4px;"></div>
+        <button id="gyroToggle" style="padding: 2px 8px; background: rgba(255,255,255,0.08); color: white; border: 1px solid rgba(255,255,255,0.18); border-radius: 12px; cursor: pointer; font-size: 10px; font-weight: bold; height: 20px; display: flex; align-items: center; justify-content: center; transition: all 0.2s; white-space: nowrap; margin-right: 6px;">📱 Gyro: OFF</button>
+        <button id="vrToggle" style="padding: 2px 8px; background: rgba(255,255,255,0.08); color: white; border: 1px solid rgba(255,255,255,0.18); border-radius: 12px; cursor: pointer; font-size: 10px; font-weight: bold; height: 20px; display: flex; align-items: center; justify-content: center; transition: all 0.2s; white-space: nowrap;">👓 VR: OFF</button>
+    </div>
+
+    <!-- ISS VR HUD Container (for stereoscopic split screen) -->
+    <div id="vrHudContainer" class="vr-hud-container">
+        <div class="vr-hud-left">
+            <div class="iss-panel-content">
+                <span style="font-weight: 800; font-size: 11px; letter-spacing: 0.5px; color: #38bdf8; display: flex; align-items: center; gap: 4px; white-space: nowrap;">🛰 ISS VR (L)</span>
+                <div class="toolbar-divider" style="height: 12px; background: rgba(255,255,255,0.2); width: 1px; margin: 0 4px;"></div>
+                <div class="iss-hud-row"><span style="color:#94a3b8;">ALT:</span><span class="iss-hud-val" id="hudAltL">--</span></div>
+                <div class="toolbar-divider" style="height: 12px; background: rgba(255,255,255,0.2); width: 1px; margin: 0 4px;"></div>
+                <button class="gyroToggleBtn" style="padding: 2px 8px; background: rgba(255,255,255,0.08); color: white; border: 1px solid rgba(255,255,255,0.18); border-radius: 12px; cursor: pointer; font-size: 10px; font-weight: bold; height: 20px; display: flex; align-items: center; justify-content: center; transition: all 0.2s; white-space: nowrap; margin-right: 6px;">📱 Gyro: OFF</button>
+                <button class="vrToggleBtn" style="padding: 2px 8px; background: rgba(255,255,255,0.08); color: white; border: 1px solid rgba(255,255,255,0.18); border-radius: 12px; cursor: pointer; font-size: 10px; font-weight: bold; height: 20px; display: flex; align-items: center; justify-content: center; transition: all 0.2s; white-space: nowrap;">👓 VR: OFF</button>
+            </div>
+        </div>
+        <div class="vr-hud-right">
+            <div class="iss-panel-content">
+                <span style="font-weight: 800; font-size: 11px; letter-spacing: 0.5px; color: #38bdf8; display: flex; align-items: center; gap: 4px; white-space: nowrap;">🛰 ISS VR (R)</span>
+                <div class="toolbar-divider" style="height: 12px; background: rgba(255,255,255,0.2); width: 1px; margin: 0 4px;"></div>
+                <div class="iss-hud-row"><span style="color:#94a3b8;">ALT:</span><span class="iss-hud-val" id="hudAltR">--</span></div>
+                <div class="toolbar-divider" style="height: 12px; background: rgba(255,255,255,0.2); width: 1px; margin: 0 4px;"></div>
+                <button class="gyroToggleBtn" style="padding: 2px 8px; background: rgba(255,255,255,0.08); color: white; border: 1px solid rgba(255,255,255,0.18); border-radius: 12px; cursor: pointer; font-size: 10px; font-weight: bold; height: 20px; display: flex; align-items: center; justify-content: center; transition: all 0.2s; white-space: nowrap; margin-right: 6px;">📱 Gyro: OFF</button>
+                <button class="vrToggleBtn" style="padding: 2px 8px; background: rgba(255,255,255,0.08); color: white; border: 1px solid rgba(255,255,255,0.18); border-radius: 12px; cursor: pointer; font-size: 10px; font-weight: bold; height: 20px; display: flex; align-items: center; justify-content: center; transition: all 0.2s; white-space: nowrap;">👓 VR: OFF</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bottom Toolbar -->
+    <div class="glass-panel bottom-toolbar">
+        <!-- Date/time display -->
+        <div id="timestamp" class="toolbar-text"> Pregătire...</div>
+
+        <div class="toolbar-divider"></div>
+
+        <!-- Single date picker -->
+        <div class="toolbar-group">
+            <span title="Ziua curentă">📅</span>
+            <input type="date" id="historyDatePicker" class="glass-select">
+        </div>
+
+        <div class="toolbar-divider"></div>
+
+        <!-- Loop -->
+        <div class="toolbar-group">
+            <span class="label-xs">LOOP:</span>
+            <input type="date" id="startDatePicker" class="glass-select" title="De la">
+            <span style="color:var(--text-muted)">—</span>
+            <input type="date" id="endDatePicker" class="glass-select" title="Până la">
+
+            <button id="playBtn" class="slim-btn">
+                <svg id="playIcon" width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                <svg id="pauseIcon" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" style="display:none"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+            </button>
+
+            <input type="range" id="speedSlider" min="1" max="5" value="3" class="glass-slider" title="Viteză">
+        </div>
+
+        <div class="toolbar-divider"></div>
+
+        <!-- Satellite selector -->
+        <div class="toolbar-group">
+            <span class="label-xs">SAT:</span>
+            <select id="satelliteSelect" class="glass-select">
+                <optgroup label="Daily High-Res">
+                    <option value="VIIRS_SNPP_CorrectedReflectance_TrueColor" selected>VIIRS (SNPP)</option>
+                    <option value="VIIRS_NOAA20_CorrectedReflectance_TrueColor">VIIRS (NOAA-20)</option>
+                    <option value="MODIS_Terra_CorrectedReflectance_TrueColor">MODIS (Terra)</option>
+                    <option value="MODIS_Aqua_CorrectedReflectance_TrueColor">MODIS (Aqua)</option>
+                </optgroup>
+            </select>
+        </div>
+
+        <div class="toolbar-divider"></div>
+
+        <div class="toolbar-group">
+            <button id="issBtn" onclick="toggleISS()">🛰 ISS Tracking</button>
+        </div>
+    </div>
+
+
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+        window.CESIUM_BASE_URL = 'https://cesium.com/downloads/cesiumjs/releases/1.114/Build/Cesium/';
+    </script>
+<script src="https://cesium.com/downloads/cesiumjs/releases/1.114/Build/Cesium/Cesium.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/satellite.js/4.1.3/satellite.min.js"></script>
+<script src="cupola.js"></script>
+
+    <script>
+    let viewer;
+    let currentLayerType = 'VIIRS_SNPP_CorrectedReflectance_TrueColor';
+    let currentSelectedDate = '';
+
+    let isPlaying = false;
+    let animationTimer = null;
+    let animationDates = [];
+    let animationIndex = 0;
+
+    let isLive = true;
+    let liveRefreshTimer = null;
+
+    const BUFFER_SIZE = 10;
+    let buffer = [];
+    let activeLayer = null;
+
+    let currentFadeTimer = null;
+    let fallbackCount = 0;
+
+    const SPEED_MAP = { 1: 3000, 2: 2000, 3: 1200, 4: 700, 5: 350 };
+    const MAX_PRELOAD = 31;
+
+    const LAYER_CONFIG = {
+        'VIIRS_SNPP_CorrectedReflectance_TrueColor':  { label: 'Zilnic (~13:30)' },
+        'VIIRS_NOAA20_CorrectedReflectance_TrueColor':{ label: 'Zilnic (~13:30)' },
+        'MODIS_Terra_CorrectedReflectance_TrueColor': { label: 'Zilnic (~11:00)' },
+        'MODIS_Aqua_CorrectedReflectance_TrueColor':  { label: 'Zilnic (~13:30)' }
+    };
+
+    function addDays(dateStr, n) {
+        const d = new Date(dateStr);
+        d.setUTCDate(d.getUTCDate() + n);
+        return d.toISOString().split('T')[0];
+    }
+
+    function buildDateRange(start, end) {
+        const dates = [];
+        let cur = start;
+        while (cur <= end) { dates.push(cur); cur = addDays(cur, 1); }
+        return dates;
+    }
+
+    function getLatestDate() {
+        return new Date().toISOString().split('T')[0];
+    }
+
+    function createProvider(dateStr) {
+        const maxLvl = 9;
+        const tms = `GoogleMapsCompatible_Level${maxLvl}`;
+        return new Cesium.WebMapTileServiceImageryProvider({
+            url: 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/wmts.cgi',
+            layer: currentLayerType,
+            style: 'default',
+            format: 'image/jpeg',
+            tileMatrixSetID: tms,
+            maximumLevel: maxLvl,
+            credit: 'NASA EOSDIS GIBS',
+            dimensions: { Time: dateStr }
+        });
+    }
+
+    function addLayerHidden(dateStr) {
+        const layer = viewer.imageryLayers.addImageryProvider(createProvider(dateStr));
+        layer.alpha = 0.01;
+        layer.show = true;
+        return layer;
+    }
+
+    function loadDate(timeStr, isQuiet = false) {
+        if (!isQuiet) fallbackCount = 0; // Reset fallback count on manual or live refresh loads
+
+        if (currentFadeTimer) {
+            clearInterval(currentFadeTimer);
+            currentFadeTimer = null;
+        }
+
+        const config = LAYER_CONFIG[currentLayerType];
+        const displayLabel = config ? config.label : '';
+
+        if (!isQuiet) {
+            const displayTime = timeStr.replace('T',' ').replace('Z','');
+            const ts = document.getElementById('timestamp');
+            if (ts) ts.textContent = ` ${displayTime} ${displayLabel}`;
+        }
+
+        const hdp = document.getElementById('historyDatePicker');
+        if (hdp && !isLive) hdp.value = timeStr.split('T')[0];
+
+        const provider = createProvider(timeStr);
+        const newLayer = viewer.imageryLayers.addImageryProvider(provider);
+        newLayer.alpha = 0;
+
+        let fallbackTriggered = false;
+
+        provider.errorEvent.addEventListener((error) => {
+            if (isLive && !fallbackTriggered) {
+                fallbackTriggered = true;
+                const currentDate = timeStr.split('T')[0];
+                const yesterday = addDays(currentDate, -1);
+                
+                if (fallbackCount < 5) {
+                    fallbackCount++;
+                    console.log(`Failed to load tiles for ${currentDate}, falling back to ${yesterday} (attempt ${fallbackCount}/5)`);
+                    loadDate(yesterday, true);
+                } else {
+                    console.warn(`Max fallback attempts reached (5 days). No satellite data found.`);
+                }
+            }
+        });
+
+        let alpha = 0;
+        currentFadeTimer = setInterval(() => {
+            alpha = Math.min(alpha + 0.1, 1.0);
+            newLayer.alpha = alpha;
+            if (alpha >= 1.0) {
+                clearInterval(currentFadeTimer);
+                currentFadeTimer = null;
+                
+                const layers = viewer.imageryLayers;
+                for (let i = 0; i < layers.length; i++) {
+                    const l = layers.get(i);
+                    if (l !== newLayer) { layers.remove(l); i--; }
+                }
+                activeLayer = newLayer;
+            }
+        }, 20);
+    }
+
+    function ensureBuffer() {
+        const total = animationDates.length;
+        const win = total <= MAX_PRELOAD ? total : BUFFER_SIZE;
+        for (let ahead = 0; ahead < win; ahead++) {
+            let idx = animationIndex + ahead;
+            if (idx >= total) {
+                if (total <= MAX_PRELOAD) idx = idx % total;
+                else break;
+            }
+            const date = animationDates[idx];
+            if (!buffer.find(b => b.date === date))
+                buffer.push({ date, layer: addLayerHidden(date) });
+        }
+    }
+
+    function pruneBuffer() {
+        const total = animationDates.length;
+        if (total <= MAX_PRELOAD) return;
+        const toKeep = [];
+        for (const entry of buffer) {
+            const idx = animationDates.indexOf(entry.date);
+            if (idx >= animationIndex - 2 && idx < animationIndex + BUFFER_SIZE + 2) {
+                toKeep.push(entry);
+            } else {
+                if (entry.layer !== activeLayer) viewer.imageryLayers.remove(entry.layer);
+            }
+        }
+        buffer = toKeep;
+    }
+
+    function showBufferedFrame(dateStr) {
+        const ts = document.getElementById('timestamp');
+        if (ts) ts.textContent = ` ${dateStr}`;
+        const hdp = document.getElementById('historyDatePicker');
+        if (hdp) hdp.value = dateStr;
+        
+        const entry = buffer.find(b => b.date === dateStr);
+        if (!entry) return;
+        const newLayer = entry.layer;
+        viewer.imageryLayers.raiseToTop(newLayer);
+        const prevLayer = activeLayer && activeLayer !== newLayer ? activeLayer : null;
+        let alpha = 0.01;
+        const t = setInterval(() => {
+            alpha = Math.min(alpha + 0.06, 1.0);
+            newLayer.alpha = alpha;
+            if (prevLayer) prevLayer.alpha = Math.max(1.0 - alpha, 0.01);
+            if (alpha >= 1.0) {
+                clearInterval(t);
+                if (prevLayer) prevLayer.alpha = 0.01;
+                activeLayer = newLayer;
+            }
+        }, 16);
+    }
+
+    function animationTick() {
+        if (!isPlaying) return;
+        showBufferedFrame(animationDates[animationIndex]);
+        animationIndex++;
+        if (animationIndex >= animationDates.length) animationIndex = 0;
+        ensureBuffer();
+        pruneBuffer();
+    }
+
+    function startAnimation() {
+        const sdp = document.getElementById('startDatePicker');
+        const edp = document.getElementById('endDatePicker');
+        if (!sdp || !edp) return;
+        const start = sdp.value;
+        const end   = edp.value;
+        if (!start || !end || start > end) {
+            alert('Selectează o dată de început și de sfârșit valide!');
+            return;
+        }
+        stopAnimation(false);
+        animationDates = buildDateRange(start, end);
+        animationIndex = 0;
+        buffer = [];
+        isPlaying = true;
+        document.getElementById('playIcon').style.display  = 'none';
+        document.getElementById('pauseIcon').style.display = 'inline';
+        ensureBuffer();
+        const speed = SPEED_MAP[parseInt(document.getElementById('speedSlider').value)] || 1200;
+        animationTimer = setInterval(animationTick, speed);
+    }
+
+    function stopAnimation() {
+        if (animationTimer) { clearInterval(animationTimer); animationTimer = null; }
+        isPlaying = false;
+        const pi = document.getElementById('playIcon');
+        const pai = document.getElementById('pauseIcon');
+        if (pi) pi.style.display = 'inline';
+        if (pai) pai.style.display = 'none';
+    }
+
+    function togglePlay() {
+        if (isPlaying) stopAnimation();
+        else { setLive(false); startAnimation(); }
+    }
+
+    function setLive(active) {
+        isLive = active;
+        if (active) {
+            stopAnimation();
+            refreshLive();
+            if (!liveRefreshTimer)
+                liveRefreshTimer = setInterval(refreshLive, 60000);
+        } else {
+            if (liveRefreshTimer) { clearInterval(liveRefreshTimer); liveRefreshTimer = null; }
+        }
+    }
+
+    function refreshLive() {
+        if (!isLive) return;
+        const latest = getLatestDate();
+        if (currentSelectedDate !== latest) {
+            currentSelectedDate = latest;
+            loadDate(latest);
+        }
+    }
+
+    function initMap() {
+        viewer = new Cesium.Viewer('cesiumContainer', {
+            animation: false,
+            baseLayerPicker: false,
+            fullscreenButton: false,
+            geocoder: false,
+            homeButton: false,
+            infoBox: false,
+            sceneModePicker: false,
+            selectionIndicator: false,
+            timeline: false,
+            navigationHelpButton: false,
+            navigationInstructionsInitiallyVisible: false,
+            baseLayer: false,
+            skyAtmosphere: new Cesium.SkyAtmosphere()
+        });
+
+        viewer.scene.globe.showGroundAtmosphere = true;
+        viewer.scene.globe.enableLighting = true;
+        viewer.scene.fog.enabled = true;
+
+        viewer.camera.setView({
+            destination: Cesium.Cartesian3.fromDegrees(20.0, 45.0, 10000000)
+        });
+
+        const today   = getLatestDate();
+        const weekAgo = addDays(today, -7);
+
+        const dp  = document.getElementById('historyDatePicker');
+        const sdp = document.getElementById('startDatePicker');
+        const edp = document.getElementById('endDatePicker');
+
+        if (dp) { dp.value = today; dp.max = today; dp.min = '2012-05-08'; }
+        if (sdp) { sdp.value = weekAgo; sdp.max = today; sdp.min = '2012-05-08'; }
+        if (edp) { edp.value = today; edp.max = today; edp.min = '2012-05-08'; }
+
+        setupEventListeners();
+        setLive(true);
+    }
+
+    function setupEventListeners() {
+        const hdp = document.getElementById('historyDatePicker');
+        if (hdp) hdp.addEventListener('change', (e) => {
+            const val = e.target.value;
+            if (val) {
+                const year = parseInt(val.split('-')[0]);
+                if (isNaN(year) || year < 2000 || year > new Date().getFullYear() + 1) {
+                    return; // Ignore incomplete or invalid keyboard year input
+                }
+                stopAnimation();
+                setLive(false);
+                currentSelectedDate = val;
+                loadDate(currentSelectedDate);
+            }
+        });
+
+        const pb = document.getElementById('playBtn');
+        if (pb) pb.addEventListener('click', togglePlay);
+
+        const ss = document.getElementById('speedSlider');
+        if (ss) ss.addEventListener('input', (e) => {
+            if (isPlaying) {
+                clearInterval(animationTimer);
+                const speed = SPEED_MAP[parseInt(e.target.value)] || 1200;
+                animationTimer = setInterval(animationTick, speed);
+            }
+        });
+
+        const sat = document.getElementById('satelliteSelect');
+        if (sat) sat.addEventListener('change', (e) => {
+            currentLayerType = e.target.value;
+            stopAnimation();
+            buffer.forEach(b => viewer.imageryLayers.remove(b.layer));
+            buffer = [];
+            const latest = getLatestDate();
+            if (isLive) loadDate(latest);
+            else loadDate(currentSelectedDate);
+        });
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        initMap();
+    });
+
+    // --- ISS NATIVE TRACKING ---
+    let issActive = false;
+    let issTimer = null;
+    let issPosProp = null;
+    let issPostRenderOff = null;
+
+    // Smooth camera params
+    let smoothCamPos = null;
+    let preIssCameraState = null;
+
+    // Gyro & VR params
+    let gyroActive = false;
+    let vrActive = false;
+
+    async function toggleISS() {
+        const btn = document.getElementById('issBtn');
+        const panel = document.getElementById('issPanel');
+        const cupolaContainer = document.getElementById('cupola3DContainer');
+        const vignette = document.getElementById('cupolaVignette');
+        issActive = !issActive;
+        
+        if (issActive) {
+            // Save current camera state before tracking ISS
+            preIssCameraState = {
+                position: viewer.camera.position.clone(),
+                direction: viewer.camera.direction.clone(),
+                up: viewer.camera.up.clone()
+            };
+
+            if(btn) btn.style.background = "rgba(0, 255, 130, 0.3)";
+            panel.classList.add('visible');
+            
+            if (cupolaContainer) cupolaContainer.style.display = 'block';
+            if (vignette && !vrActive) vignette.style.display = 'block';
+            
+            // Auto-enable gyro
+            if (!gyroActive) toggleGyro();
+            
+            // Wide FOV for immersive experience
+            viewer.camera.frustum.fov = Cesium.Math.toRadians(115); 
+            viewer.scene.screenSpaceCameraController.enableInputs = false;
+            
+            // Enable atmosphere and fog
+            viewer.scene.globe.showGroundAtmosphere = true;
+            viewer.scene.fog.enabled = true;
+            if (viewer.scene.skyAtmosphere) viewer.scene.skyAtmosphere.show = true;
+            
+            smoothCamPos = null;
+
+            await initFluidTrajectory();
+            // Refresh trajectory every 30 minutes to stay perfectly accurate
+            issTimer = setInterval(initFluidTrajectory, 30 * 60 * 1000);
+            
+            // Camera Loop for 60 FPS fluidity
+            if (issPostRenderOff) issPostRenderOff();
+            issPostRenderOff = viewer.scene.postRender.addEventListener(() => {
+                if (!issPosProp) return;
+                
+                // Use system time for real-time progress regardless of Cesium clock pause state
+                const nowJulian = Cesium.JulianDate.fromDate(new Date());
+                const pos = issPosProp.getValue(nowJulian);
+                if (!pos) return;
+
+                // Estimate velocity vector using a 1-second forward projection
+                const futureJulian = Cesium.JulianDate.addSeconds(nowJulian, 1, new Cesium.JulianDate());
+                const posFuture = issPosProp.getValue(futureJulian);
+                
+                let velocityDir;
+                if (posFuture) {
+                    velocityDir = Cesium.Cartesian3.normalize(
+                        Cesium.Cartesian3.subtract(posFuture, pos, new Cesium.Cartesian3()),
+                        new Cesium.Cartesian3()
+                    );
+                } else {
+                    velocityDir = new Cesium.Cartesian3(0, 1, 0); 
+                }
+
+                // Update HUD continuously
+                const carto = Cesium.Cartographic.fromCartesian(pos);
+                if (carto) {
+                    const altStr = (carto.height / 1000).toFixed(1) + ' km';
+                    document.getElementById('hudAlt').textContent = altStr;
+                    document.getElementById('hudAltL').textContent = altStr;
+                    document.getElementById('hudAltR').textContent = altStr;
+                }
+
+                // 1. Smoothly LERP the base ISS position to handle any TLE sampling jumps
+                if (!smoothCamPos) {
+                    smoothCamPos = pos.clone();
+                } else {
+                    Cesium.Cartesian3.lerp(smoothCamPos, pos, 0.1, smoothCamPos);
+                }
+
+                // 2. Compute local ISS frame vectors (X, Y, Z map to Right, Earth, Forward)
+                let Y_vec = Cesium.Cartesian3.normalize(Cesium.Cartesian3.negate(smoothCamPos, new Cesium.Cartesian3()), new Cesium.Cartesian3()); // toEarth
+                let X_vec = Cesium.Cartesian3.normalize(Cesium.Cartesian3.cross(Y_vec, velocityDir, new Cesium.Cartesian3()), new Cesium.Cartesian3()); // Right
+                let Z_vec = Cesium.Cartesian3.normalize(Cesium.Cartesian3.cross(X_vec, Y_vec, new Cesium.Cartesian3()), new Cesium.Cartesian3()); // Forward
+
+                // 3. Get Three.js camera rotation vectors using relative quaternion or mouse yaw/pitch
+                let tDir = new THREE.Vector3(0, 0, -1);
+                let tUp = new THREE.Vector3(0, 1, 0);
+
+                if (window.CupolaScene && window.CupolaScene.camera) {
+                    if (gyroActive && currentQ) {
+                        window.CupolaScene.quaternionOverride = currentQ;
+                        window.CupolaScene.camera.quaternion.copy(currentQ);
+                    } else {
+                        window.CupolaScene.quaternionOverride = null;
+                        // Read yaw/pitch from Three.js scene (which updates on drag)
+                        let cy = window.CupolaScene.getYaw();
+                        let cp = window.CupolaScene.getPitch();
+                        let qYaw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), cy);
+                        let qPitch = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), cp);
+                        let qMouse = new THREE.Quaternion().multiplyQuaternions(qYaw, qPitch);
+                        window.CupolaScene.camera.quaternion.copy(qMouse);
+                    }
+                    window.CupolaScene.camera.getWorldDirection(tDir);
+                    tUp.applyQuaternion(window.CupolaScene.camera.quaternion);
+                }
+
+                // 4. Map Three.js vectors to Cesium
+                let cDir = new Cesium.Cartesian3();
+                Cesium.Cartesian3.multiplyByScalar(X_vec, tDir.x, cDir);
+                Cesium.Cartesian3.add(cDir, Cesium.Cartesian3.multiplyByScalar(Z_vec, tDir.y, new Cesium.Cartesian3()), cDir);
+                Cesium.Cartesian3.add(cDir, Cesium.Cartesian3.multiplyByScalar(Y_vec, -tDir.z, new Cesium.Cartesian3()), cDir);
+                Cesium.Cartesian3.normalize(cDir, cDir);
+
+                let cUp = new Cesium.Cartesian3();
+                Cesium.Cartesian3.multiplyByScalar(X_vec, tUp.x, cUp);
+                Cesium.Cartesian3.add(cUp, Cesium.Cartesian3.multiplyByScalar(Z_vec, tUp.y, new Cesium.Cartesian3()), cUp);
+                Cesium.Cartesian3.add(cUp, Cesium.Cartesian3.multiplyByScalar(Y_vec, -tUp.z, new Cesium.Cartesian3()), cUp);
+                Cesium.Cartesian3.normalize(cUp, cUp);
+
+                // 5. Assign final coordinates to Cesium camera
+                viewer.camera.position = smoothCamPos;
+                viewer.camera.direction = cDir;
+                viewer.camera.up = cUp;
+                viewer.scene.requestRender();
+            });
+
+        } else {
+            if(btn) btn.style.background = "";
+            panel.classList.remove('visible');
+            
+            if (cupolaContainer) cupolaContainer.style.display = 'none';
+            if (vignette) vignette.style.display = 'none';
+            
+            // Clean up VR mode if it was active
+            if (vrActive) {
+                toggleVR();
+            }
+            // Clean up Gyro
+            if (gyroActive) {
+                toggleGyro();
+            }
+
+            viewer.camera.frustum.fov = Cesium.Math.toRadians(60);
+            viewer.scene.screenSpaceCameraController.enableInputs = true;
+            
+            // Restore atmosphere & fog
+            viewer.scene.globe.showGroundAtmosphere = true;
+            viewer.scene.fog.enabled = true;
+            if (viewer.scene.skyAtmosphere) viewer.scene.skyAtmosphere.show = true;
+            
+            if (issTimer) clearInterval(issTimer);
+            if (issPostRenderOff) issPostRenderOff();
+            issPostRenderOff = null;
+
+            if (window.CupolaScene) {
+                window.CupolaScene.vrActive = false;
+                window.CupolaScene.quaternionOverride = null;
+            }
+
+            // Smoothly fly camera back to its pre-ISS tracking position
+            if (preIssCameraState) {
+                viewer.camera.flyTo({
+                    destination: preIssCameraState.position,
+                    orientation: {
+                        direction: preIssCameraState.direction,
+                        up: preIssCameraState.up
+                    },
+                    duration: 2.5
+                });
+            } else {
+                viewer.camera.flyTo({
+                    destination: Cesium.Cartesian3.fromDegrees(20.0, 45.0, 10000000),
+                    duration: 2.5
+                });
+            }
+        }
+    }
+
+    async function initFluidTrajectory() {
+        try {
+            const r = await fetch('https://api.wheretheiss.at/v1/satellites/25544/tles');
+            const data = await r.json();
+            const tle1 = data.line1;
+            const tle2 = data.line2;
+            if (!tle1 || !tle2) return;
+
+            const satrec = satellite.twoline2satrec(tle1, tle2);
+            const now = new Date();
+            viewer.clock.currentTime = Cesium.JulianDate.fromDate(now);
+
+            const tempPosProp = new Cesium.SampledPositionProperty();
+            let sampleCount = 0;
+
+            for (let i = -5; i <= 360; i++) {
+                const timeOffset = new Date(now.getTime() + i * 30000); // sample every 30s
+                const positionAndVelocity = satellite.propagate(satrec, timeOffset);
+                if (!positionAndVelocity.position || !positionAndVelocity.velocity) continue;
+                
+                const gmst = satellite.gstime(timeOffset);
+                const geo = satellite.eciToGeodetic(positionAndVelocity.position, gmst);
+                const latDeg = Cesium.Math.toDegrees(geo.latitude);
+                const lonDeg = Cesium.Math.toDegrees(geo.longitude);
+                const altitudeKm = geo.height;
+                
+                const cartesian = Cesium.Cartesian3.fromDegrees(lonDeg, latDeg, altitudeKm * 1000);
+                const julianDate = Cesium.JulianDate.fromDate(timeOffset);
+                tempPosProp.addSample(julianDate, cartesian);
+                sampleCount++;
+            }
+
+            if (sampleCount > 5) {
+                tempPosProp.setInterpolationOptions({
+                    interpolationDegree: 5,
+                    interpolationAlgorithm: Cesium.LagrangePolynomialApproximation
+                });
+                issPosProp = tempPosProp;
+            } else if (sampleCount > 2) {
+                tempPosProp.setInterpolationOptions({
+                    interpolationDegree: 2,
+                    interpolationAlgorithm: Cesium.LagrangePolynomialApproximation
+                });
+                issPosProp = tempPosProp;
+            }
+        } catch(e) {
+            console.error("Eroare Traiectorie ISS:", e);
+        }
+    }
+
+    // VR Toggle Handlers
+    function toggleVR() {
+        vrActive = !vrActive;
+        if (window.CupolaScene) {
+            window.CupolaScene.vrActive = vrActive;
+        }
+        updateVRButtons();
+        
+        if (vrActive) {
+            viewer.scene.useWebVR = true;
+            document.getElementById('issPanel').style.display = 'none';
+            document.getElementById('vrHudContainer').style.display = 'block';
+            document.querySelector('.bottom-toolbar').style.display = 'none';
+            
+            const vignette = document.getElementById('cupolaVignette');
+            if (vignette) vignette.style.display = 'none';
+            
+            // Auto-enable Gyro in VR mode since head tracking is crucial
+            if (!gyroActive) {
+                toggleGyro();
+            }
+        } else {
+            viewer.scene.useWebVR = false;
+            document.getElementById('issPanel').style.display = 'flex';
+            document.getElementById('vrHudContainer').style.display = 'none';
+            document.querySelector('.bottom-toolbar').style.display = 'flex';
+            
+            const vignette = document.getElementById('cupolaVignette');
+            if (vignette && issActive) vignette.style.display = 'block';
+        }
+        viewer.scene.requestRender();
+    }
+
+    function updateVRButtons() {
+        const text = vrActive ? '👓 VR: ON' : '👓 VR: OFF';
+        const bg = vrActive ? 'rgba(0,255,130,0.3)' : 'rgba(255,255,255,0.08)';
+        
+        document.getElementById('vrToggle').textContent = text;
+        document.getElementById('vrToggle').style.background = bg;
+        
+        const vrBtnLs = document.querySelectorAll('.vrToggleBtn');
+        vrBtnLs.forEach(btn => {
+            btn.textContent = text;
+            btn.style.background = bg;
+        });
+    }
+
+    // Gyro Handlers
+    function toggleGyro() {
+        gyroActive = !gyroActive;
+        updateGyroButtons();
+
+        if (gyroActive) {
+            baseQ = null;
+            currentQ = null;
+            if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+                DeviceOrientationEvent.requestPermission()
+                    .then(permissionState => {
+                        if (permissionState === 'granted') {
+                            window.addEventListener('deviceorientation', handleOrientation, true);
+                        } else {
+                            alert("Gyro access denied.");
+                            toggleGyro();
+                        }
+                    })
+                    .catch(err => {
+                        window.addEventListener('deviceorientation', handleOrientation, true);
+                    });
+            } else {
+                window.addEventListener('deviceorientation', handleOrientation, true);
+            }
+        } else {
+            window.removeEventListener('deviceorientation', handleOrientation, true);
+            // Sync current orientation to mouse controls to prevent sudden snapping
+            if (window.CupolaScene && window.CupolaScene.camera) {
+                let euler = new THREE.Euler().setFromQuaternion(window.CupolaScene.camera.quaternion, 'YXZ');
+                window.CupolaScene.setView(euler.y, euler.x);
+            }
+        }
+    }
+
+    function updateGyroButtons() {
+        const text = gyroActive ? '📱 Gyro: ON' : '📱 Gyro: OFF';
+        const bg = gyroActive ? 'rgba(0,255,130,0.3)' : 'rgba(255,255,255,0.08)';
+        
+        document.getElementById('gyroToggle').textContent = text;
+        document.getElementById('gyroToggle').style.background = bg;
+        
+        const gyroBtnLs = document.querySelectorAll('.gyroToggleBtn');
+        gyroBtnLs.forEach(btn => {
+            btn.textContent = text;
+            btn.style.background = bg;
+        });
+    }
+
+    // Bind event listeners to DOM
+    document.addEventListener('DOMContentLoaded', () => {
+        document.getElementById('vrToggle').addEventListener('click', toggleVR);
+        document.getElementById('gyroToggle').addEventListener('click', toggleGyro);
+        
+        document.querySelectorAll('.vrToggleBtn').forEach(btn => {
+            btn.addEventListener('click', toggleVR);
+        });
+        document.querySelectorAll('.gyroToggleBtn').forEach(btn => {
+            btn.addEventListener('click', toggleGyro);
+        });
+    });
+
+    let baseQ = null;
+    let currentQ = null;
+    const zee = new THREE.Vector3(0, 0, 1);
+    const q1 = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5));
+
+    function handleOrientation(e) {
+        if (!gyroActive) return;
+        if (e.beta === null || e.alpha === null) return;
+        
+        let orient = window.orientation || 0;
+        let _x = e.beta * Math.PI / 180;
+        let _y = e.alpha * Math.PI / 180;
+        let _z = e.gamma * Math.PI / 180;
+        
+        // Standard W3C Device Orientation to Three.js World Space mapping
+        let euler = new THREE.Euler(_x, _y, -_z, 'YXZ');
+        let q = new THREE.Quaternion().setFromEuler(euler);
+        q.multiply(q1);
+        q.multiply(new THREE.Quaternion().setFromAxisAngle(zee, -orient * Math.PI / 180));
+        
+        if (!baseQ) {
+            baseQ = q.clone();
+            currentQ = new THREE.Quaternion(); // Start at Identity (0,0)
+        }
+        
+        // Calculate the relative rotation from the initial holding position
+        let relativeQ = baseQ.clone().invert().multiply(q);
+        
+        // Invert controls if requested by user
+        relativeQ.invert();
+        
+        // Smooth the quaternion to avoid jitter
+        currentQ.slerp(relativeQ, 0.08); // 92% history smoothing
+    }
+    </script>
+
+</body>
+</html>

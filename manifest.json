@@ -1,0 +1,17 @@
+{
+  "name": "Satelit Live 3D",
+  "short_name": "Satelit",
+  "description": "Vizualizare satelit NASA in timp real",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#000000",
+  "theme_color": "#00d2ff",
+  "icons": [
+    {
+      "src": "https://cdn-icons-png.flaticon.com/512/2554/2554032.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

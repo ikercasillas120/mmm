@@ -1,0 +1,222 @@
+:root {
+    --primary-color: #00d2ff;
+    --primary-dark: #0088ff;
+    --glass-bg: rgba(15, 23, 42, 0.5);
+    --glass-border: rgba(255, 255, 255, 0.1);
+    --text-color: #ffffff;
+    --text-muted: #94a3b8;
+}
+
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+body {
+    font-family: 'Inter', sans-serif;
+    background-color: #000;
+    color: var(--text-color);
+    overflow: hidden;
+}
+
+#cesiumContainer {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    width: 100vw;
+    height: 100vh;
+    z-index: 1;
+}
+
+/* Glassmorphism Panels */
+.glass-panel {
+    position: absolute;
+    z-index: 1000;
+    background: var(--glass-bg);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--glass-border);
+    border-radius: 12px;
+    padding: 8px 12px;
+    box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+}
+
+.top-panel {
+    top: 15px;
+    left: 15px;
+    pointer-events: none;
+}
+
+.top-panel h1 {
+    font-size: 1.2rem;
+    font-weight: 800;
+    letter-spacing: -0.5px;
+    margin-bottom: 2px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+}
+
+.live-dot {
+    width: 8px;
+    height: 8px;
+    background-color: #ef4444;
+    border-radius: 50%;
+    box-shadow: 0 0 8px #ef4444;
+    animation: pulse 1.5s infinite;
+}
+
+@keyframes pulse {
+    0% { transform: scale(0.9); opacity: 0.5; }
+    50% { transform: scale(1.1); opacity: 1; }
+    100% { transform: scale(0.9); opacity: 0.5; }
+}
+
+/* Flat & Compact Bottom Toolbar */
+.bottom-toolbar {
+    bottom: 8px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: auto;
+    max-width: 98vw;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 12px;
+    border-radius: 10px;
+}
+
+.toolbar-text {
+    font-size: 0.7rem;
+    font-weight: 600;
+    white-space: nowrap;
+    min-width: auto;
+    color: #e2e8f0;
+}
+
+.toolbar-group {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.toolbar-divider {
+    width: 1px;
+    height: 14px;
+    background: var(--glass-border);
+    margin: 0 2px;
+}
+
+.glass-select {
+    height: 24px;
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    color: white;
+    padding: 0 5px;
+    border-radius: 6px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    outline: none;
+    cursor: pointer;
+    appearance: none;
+    -webkit-appearance: none;
+    transition: all 0.3s ease;
+}
+
+.glass-select:hover { background: rgba(255, 255, 255, 0.2); }
+.glass-select option { background: #0f172a; color: white; }
+
+.slim-btn {
+    height: 24px !important;
+    width: auto !important;
+    padding: 0 8px !important;
+    border-radius: 6px !important;
+    font-size: 0.7rem !important;
+}
+
+.glass-slider {
+    width: 50px !important;
+    height: 24px !important;
+}
+
+/* LIVE Indicator - Flat text */
+.live-btn {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    background: transparent !important;
+    border: none !important;
+    color: #ffffff !important;
+    font-weight: 800 !important;
+    font-size: 0.7rem !important;
+    text-transform: uppercase;
+    padding: 0 !important;
+    cursor: pointer;
+}
+
+.live-btn:hover { color: var(--primary-color) !important; }
+.live-btn.active { color: var(--primary-color) !important; }
+.live-btn.active .live-dot { background: var(--primary-color); box-shadow: 0 0 8px var(--primary-color); }
+
+/* Zoom controls - Hidden as requested */
+.zoom-panel {
+    display: none !important;
+}
+
+/* Slider Customization */
+.glass-slider {
+    -webkit-appearance: none;
+    background: transparent;
+}
+
+.glass-slider::-webkit-slider-runnable-track {
+    width: 100%;
+    height: 4px;
+    background: rgba(255, 255, 255, 0.2);
+    border-radius: 2px;
+}
+
+.glass-slider::-webkit-slider-thumb {
+    height: 14px;
+    width: 14px;
+    border-radius: 50%;
+    background: var(--primary-color);
+    box-shadow: 0 0 6px var(--primary-color);
+    cursor: pointer;
+    -webkit-appearance: none;
+    margin-top: -5px;
+}
+
+/* Cesium Overrides */
+.cesium-viewer-toolbar,
+.cesium-viewer-animationContainer,
+.cesium-viewer-timelineContainer { display: none !important; }
+
+.cesium-viewer-bottom {
+    display: block !important;
+    left: auto !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    background: rgba(0,0,0,0.5) !important;
+    padding: 2px 5px !important;
+    backdrop-filter: blur(4px);
+    font-size: 9px !important;
+}
+
+@media (max-width: 600px) {
+    .bottom-toolbar {
+        width: 98vw;
+        padding: 4px 8px;
+    }
+    .toolbar-text {
+        width: 100%;
+        text-align: center;
+        margin-bottom: 2px;
+    }
+}
